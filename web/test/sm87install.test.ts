@@ -1,7 +1,8 @@
-// Installing a package on an FM-1 over Web MIDI (app/sm87install.ts, with fm1-base's fm1ota.js): against an FM-1 made
-// here on a fake Web MIDI, which speaks fm1-base's update protocol as its firmware and its update loader do (the
-// identity query, the read requests, the restarts). The real loader is fm1-base's to test (its tests/installer_*);
-// here: the install's way through, an install finished, the failures said, and fm1-base's files as fm1-base has them.
+// Installing a package on an FM-1 or an SMK-37 Pro over Web MIDI (app/sm87install.ts, with fm1-base's fm1ota.js):
+// against a device made here on a fake Web MIDI, which speaks fm1-base's update protocol as its firmware and its update
+// loader do (the identity query, the read requests, the restarts). The real loader is fm1-base's to test (its
+// tests/installer_*); here: the install's way through, an install finished, the failures said with the package's
+// device, another device refused (running or in update mode), and fm1-base's files as fm1-base has them.
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { InstallError, installPackage } from '../src/app/sm87install';
@@ -70,7 +71,9 @@ function fwsc(flash: Uint8Array, ota: Uint8Array, product: string): Uint8Array {
 
 const noise = (n: number, seed: number) => Uint8Array.from({ length: n }, (_, i) => (i * 131 + seed * 7 + (i >> 5)) & 0xff);
 const PACKAGE = fwsc(noise(0x5000, 1), noise(900, 2), 'FM-1_8700');
-/** the image the FM-1 reads: the package without its 20 marker bytes */
+/** the same firmware built for the SMK-37 Pro: only its identity differs (the 20 marker bytes) */
+const SMK_PACKAGE = fwsc(noise(0x5000, 1), noise(900, 2), 'SMK-37 Pro_8700');
+/** the image the device reads: the package without its 20 marker bytes (either package's) */
 const IMAGE = (() => {
   const out: number[] = [];
   for (let i = 0; i < 20; i++) {
@@ -113,9 +116,10 @@ class Port {
 }
 
 /**
- * An FM-1 as its firmware and update loader answer: who it is (the firmware: its name and three digits, then all of
- * it), and an update's reads of the image, a few in the firmware's step and all of it in the loader's, each answer
- * checked against the image; after each step it restarts, into the loader and then into the firmware it was given
+ * An FM-1 (or an SMK-37 Pro: its identities and port name given) as its firmware and update loader answer: who it is
+ * (the firmware: its name and three digits, then all of it; the loader: fm1-base's, "ota-" and its model), and an
+ * update's reads of the image, a few in the firmware's step and all of it in the loader's, each answer checked against
+ * the image; after each step it restarts, into the loader and then into the firmware it was given (becomes)
  */
 class Fm1 {
   readonly input: Port;
@@ -126,7 +130,8 @@ class Fm1 {
   reads: { mode: string; addr: number; len: number }[] = [];
   private plan: { addr: number; len: number }[] = [];
 
-  constructor(public mode: 'firmware' | 'loader', public runs: string, name = 'SM-87 FM-1') {
+  constructor(public mode: 'firmware' | 'loader', public runs: string, name = 'SM-87 FM-1',
+    private loader = 'ota-FM-1_870', private becomes = 'FM-1_8700') {
     this.input = new Port('in', name, 'input');
     this.output = new Port('out', name, 'output', (d) => this.receive(d));
   }
@@ -159,7 +164,7 @@ class Fm1 {
   private receive(d: number[]): void {
     this.heard.push(d);
     if (same(d, HS_QUERY)) {
-      this.say(this.identity(this.mode === 'loader' ? 'ota-FM-1_870' : this.runs.slice(0, this.runs.indexOf('_') + 4)));
+      this.say(this.identity(this.mode === 'loader' ? this.loader : this.runs.slice(0, this.runs.indexOf('_') + 4)));
     } else if (same(d, HS_FULL) && this.mode === 'firmware') {
       this.say(this.identity(this.runs));
     } else if (same(d, UPGRADE)) {
@@ -184,7 +189,7 @@ class Fm1 {
         setTimeout(() => {
           this.mode = this.mode === 'firmware' ? 'loader' : 'firmware';
           if (addr === STEP2_DONE) {
-            this.runs = 'FM-1_8700';
+            this.runs = this.becomes;
           }
         }, 50);
         return;
@@ -263,7 +268,8 @@ describe('installing on the FM-1', () => {
   test('another device: model; a damaged package: badpkg, the FM-1 not asked', async () => {
     const other = new Fm1('firmware', 'PERF-1_100', 'FM-1 lookalike');
     const e = await failure(installPackage(other.access(), PACKAGE, () => {}, () => {}, quick));
-    expect([e.code, e.message]).toEqual(['model', 'The connected device is not an FM-1.']);
+    expect([e.code, e.message]).toEqual(['model', 'The connected device is not an FM-1: the device is PERF-1_100, '
+      + 'the package is for FM-1_8700.']);
     expect(other.reads).toEqual([]);
     const fm1 = new Fm1('firmware', 'FM-1_8600');
     const bad = PACKAGE.slice();
@@ -271,5 +277,65 @@ describe('installing on the FM-1', () => {
     const d = await failure(installPackage(fm1.access(), bad, () => {}, () => {}, quick));
     expect(d.code).toBe('badpkg');
     expect(fm1.heard).toEqual([]);
+  }, 20000);
+});
+
+/** an SMK-37 Pro running SM-87 (its USB port's name, its loader fm1-base's for it) */
+const smk = (mode: 'firmware' | 'loader', runs = 'SMK-37 Pro_8600') => new Fm1(mode, runs, 'SM-87 FM-1 SMK-37',
+  'ota-SMK-37 Pro_900', 'SMK-37 Pro_8700');
+
+describe('installing on the SMK-37 Pro, and on the device a package is for only', () => {
+  test('an SMK-37 Pro\'s package installs on it and it comes back running it', async () => {
+    const dev = smk('firmware');
+    const progress: InstallProgress[] = [];
+    expect(await installPackage(dev.access(), SMK_PACKAGE, (p) => progress.push(p), () => {}, quick))
+      .toBe('SMK-37 Pro_8700');
+    expect(dev.wrong).toBe(0);
+    expect(dev.reads.filter((r) => r.mode === 'loader').reduce((n, r) => n + r.len, 0)).toBe(IMAGE.length);
+    expect(progress.at(-1)).toEqual({ step: 'done', pct: 100, text: 'DONE' });
+  }, 40000);
+
+  test('an SMK-37 Pro waiting in update mode: its install finished', async () => {
+    const dev = smk('loader', 'SMK-37 Pro_8700');
+    const log: string[] = [];
+    expect(await installPackage(dev.access(), SMK_PACKAGE, () => {}, (l) => log.push(l), quick))
+      .toBe('SMK-37 Pro_8700');
+    expect(dev.wrong).toBe(0);
+    expect(dev.reads.every((r) => r.mode === 'loader')).toBe(true);
+    expect(log).toContain('the SMK-37 Pro is waiting in update mode (ota-SMK-37 Pro_900): finishing that install');
+  }, 30000);
+
+  test('an SMK-37 Pro\'s package on an FM-1, an FM-1\'s on an SMK-37 Pro: model, nothing read', async () => {
+    const fm1 = new Fm1('firmware', 'FM-1_8600');
+    const e = await failure(installPackage(fm1.access(), SMK_PACKAGE, () => {}, () => {}, quick));
+    expect([e.code, e.message]).toEqual(['model', 'The connected device is not an SMK-37 Pro: the device is '
+      + 'FM-1_8600, the package is for SMK-37 Pro_8700.']);
+    expect(fm1.reads).toEqual([]);
+    const dev = smk('firmware');
+    const f = await failure(installPackage(dev.access(), PACKAGE, () => {}, () => {}, quick));
+    expect([f.code, f.message]).toEqual(['model', 'The connected device is not an FM-1: the device is '
+      + 'SMK-37 Pro_8600, the package is for FM-1_8700.']);
+    expect(dev.reads).toEqual([]);
+  }, 20000);
+
+  test('another device waiting in update mode: model, nothing written to it', async () => {
+    const fm1 = new Fm1('loader', 'FM-1_8700');
+    const e = await failure(installPackage(fm1.access(), SMK_PACKAGE, () => {}, () => {}, quick));
+    expect([e.code, e.message]).toEqual(['model', 'The connected device is not an SMK-37 Pro: the device is '
+      + 'ota-FM-1_870 (in update mode), the package is for SMK-37 Pro_8700.']);
+    expect(fm1.heard.some((d) => same(d, UPGRADE))).toBe(false);
+    expect(fm1.reads).toEqual([]);
+    const dev = smk('loader');
+    const f = await failure(installPackage(dev.access(), PACKAGE, () => {}, () => {}, quick));
+    expect([f.code, f.message]).toEqual(['model', 'The connected device is not an FM-1: the device is '
+      + 'ota-SMK-37 Pro_900 (in update mode), the package is for FM-1_8700.']);
+    expect(dev.reads).toEqual([]);
+  }, 20000);
+
+  test('no SMK-37 Pro: notfound, said with the package\'s device', async () => {
+    const access = { inputs: new Map(), outputs: new Map() } as unknown as MIDIAccess;
+    const e = await failure(installPackage(access, SMK_PACKAGE, () => {}, () => {}, quick));
+    expect(e.code).toBe('notfound');
+    expect(e.message).toMatch(/^SMK-37 Pro not found\. Check the USB cable/);
   }, 20000);
 });

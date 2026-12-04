@@ -22,7 +22,7 @@ import { S700_SCAN, bandwidthRate } from '../protocol/s700disk';
 import type { S700SampleParams } from '../protocol/s700disk';
 import { bytesWithPoints, paramsDiffer, sampleParamsBytes, sampleParamsRequest } from '../protocol/sprm';
 import { noteName } from '../model/notes';
-import { sm87Bank, sm87Contents, sm87Taken } from '../model/sm87';
+import { sm87Bank, sm87Contents, sm87Device, sm87Taken } from '../model/sm87';
 import { installPackage } from './sm87install';
 import { Sm87BankError, Sm87Package, makeBank } from '../sm87/sm87bank.js';
 import type { BankContents } from '../sm87/sm87bank.js';
@@ -948,7 +948,10 @@ export class Actions {
    * SM-87's banks put into the firmware opened, as they are now, and played in SM-87's browser emulator on this site
    * (sm87/sm87emu.js, SM-87's): kept where the emulator looks for them, an emulator running (watch: the BANK view's)
    * starts again with them, else it opens in a tab of its own and plays them as it is switched on. Called in the
-   * button's click: the tab is opened before the package is made, while the browser allows it.
+   * button's click: the tab is opened before the package is made, while the browser allows it. The emulator is the
+   * FM-1's: a package for another device (an SMK-37 Pro) has its samples and kit played there as that device plays
+   * them, on the FM-1's panel (its bank fits: the emulator takes the FM-1's whole slot, 581,564 bytes, and the
+   * SMK-37 Pro's room is 338,184)
    */
   async openSm87Emulator(watch: EmuWatch): Promise<void> {
     const { lcd, midi } = this.app;
@@ -956,6 +959,7 @@ export class Actions {
       lcd.flash('OPEN SM-87 FIRMWARE FIRST');
       return;
     }
+    const device = sm87Device(this.sm87Firmware.pkg.identity);
     let made = '';
     try {
       const how = await openInEmulator(watch, async () => {
@@ -977,6 +981,10 @@ export class Actions {
           + 'and switch it on',
       }[how];
       midi.logLine(said, how === 'blocked' ? 'error' : undefined);
+      if (device !== 'FM-1') {
+        midi.logLine(`SM-87: the emulator is the FM-1's: the package is for the ${device}, its samples and kit play `
+          + `there as on the ${device}, on the FM-1's panel`);
+      }
       lcd.flash(how === 'blocked' ? 'OPEN THE EMULATOR, SEE MIDI' : 'SWITCH ON THE EMULATOR');
     } catch (e) {
       midi.logLine(`SM-87: the emulator: ${errorText(e)}`, 'error');
@@ -1032,9 +1040,10 @@ export class Actions {
   sm87Install: { pct: number; text: string; running: boolean; failed: boolean } | null = null;
 
   /**
-   * SM-87's banks put into the firmware opened, as they are now, and installed on the FM-1 connected by USB over Web
-   * MIDI (sm87install.ts), after a confirm. An FM-1 waiting in update mode has that install finished. The bar and
-   * what happens are in the BANK view, the steps in the MIDI log.
+   * SM-87's banks put into the firmware opened, as they are now, and installed over Web MIDI (sm87install.ts), after a
+   * confirm, on the device the package is for (its identity's: an FM-1, an SMK-37 Pro) connected by USB. That device
+   * waiting in update mode has that install finished. The bar and what happens are in the BANK view, the steps in the
+   * MIDI log.
    */
   async installSm87(): Promise<void> {
     const { lcd, midi } = this.app;
@@ -1046,9 +1055,10 @@ export class Actions {
       lcd.flash('OPEN SM-87 FIRMWARE FIRST');
       return;
     }
-    if (!confirm('Install SM-87 with these samples on the FM-1 connected by USB? It replaces its firmware; it keeps '
-      + 'its sequences, settings and the samples sent to its pool. Leave it connected, and this page open, until it '
-      + 'says DONE.')) {
+    const device = sm87Device(this.sm87Firmware.pkg.identity);
+    if (!confirm(`Install SM-87 with these samples on the ${device} connected by USB (the package opened is for the `
+      + `${device})? It replaces its firmware; it keeps its sequences, settings and the samples sent to its pool. `
+      + 'Leave it connected, and this page open, until it says DONE.')) {
       return;
     }
     const show = (pct: number, text: string, running: boolean, failed = false) => {
@@ -1076,8 +1086,8 @@ export class Actions {
         lcd.flash(p.text);
         show(p.pct, `${p.text}: ${built.name}`, true);
       }, (line) => midi.logLine(`SM-87 install: ${line}`));
-      show(100, `INSTALLED ${built.name}: the FM-1 runs ${runs}`, false);
-      midi.logLine(`SM-87: installed ${built.name}, the FM-1 runs ${runs}`);
+      show(100, `INSTALLED ${built.name}: the ${device} runs ${runs}`, false);
+      midi.logLine(`SM-87: installed ${built.name}, the ${device} runs ${runs}`);
       lcd.flash('INSTALLED');
     } catch (e) {
       const text = errorText(e);

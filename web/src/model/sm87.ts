@@ -1,4 +1,5 @@
-// SM-87 (a 1987 studio for the M-VAVE FM-1: an MMT-8 sequencer, an S700/X7000 sampler and an HR-16 drum machine)
+// SM-87 (a 1987 studio for the M-VAVE FM-1 and SMK-37 Pro: an MMT-8 sequencer, an S700/X7000 sampler and an HR-16
+// drum machine)
 // takes samples and a drum kit built into its firmware package. Two banks make them here:
 //   - SAMPLES: its samples go in SM-87's slots, the slot each has in the bank, with their parameters and key ranges,
 //     as they would go to an X7000;
@@ -37,9 +38,18 @@ export const SM87_FINE_MAX = 16;
  * The room SM-87's firmware leaves for samples and a kit, bytes, until a package is opened: its own says (its
  * firmware's image less the slot). This is SM-87 0.1.2's (2026-11-29), 303,700 bytes, 296.6 KB (a release package's
  * drum kit takes 172 KB of it and its six default samples 97 KB, which a package made again replaces); a later one
- * has a little less
+ * has a little less. The FM-1's: a package for the SMK-37 Pro has 40 KB more (SM-87 0.1.7's: 338,184 bytes)
  */
 export const SM87_ROOM_TODAY = 303700;
+
+/**
+ * The device a package of SM-87 is for, as its identity names it: "FM-1" for "FM-1_8700", "SMK-37 Pro" for
+ * "SMK-37 Pro_8700". fm1-base builds a package for one device, with that device's room for samples (Sm87Package's
+ * room, its own), and installs it on that device only (fm1ota.js: the model before the "_")
+ */
+export function sm87Device(identity: string): string {
+  return identity.split('_')[0] || 'FM-1';
+}
 /** the bank's parts (SM-87's app/s700/s7bank.h): a sample's entry, a kit sound's, a pad's, the footer */
 const ENTRY = 188;
 const SOUND = 16;

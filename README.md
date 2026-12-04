@@ -17,9 +17,10 @@ It is a rewrite and enhancement of the Java program [Axs7Sds](https://github.com
   a rendered attack and a crossfade loop.
 - Programs of keygroups in banks of 32 programs, and the sampler's sound settings (OUT and LFO), played from the
   screen, the computer keyboard or a MIDI keyboard, also the X7000's own.
-- Samples and a drum kit built into SM-87, a firmware for the M-VAVE FM-1 with an S700/X7000 style sampler and an
-  HR-16 style drum machine: a SAMPLES bank and a DRUMS bank of the HR-16's 16 drums, put into its firmware package
-  and installed on the FM-1 over USB, with a meter of the room they take.
+- Samples and a drum kit built into SM-87, a firmware for the M-VAVE FM-1 and SMK-37 Pro with an S700/X7000 style
+  sampler and an HR-16 style drum machine: a SAMPLES bank and a DRUMS bank of the HR-16's 16 drums, put into its
+  firmware package (the FM-1's or the SMK-37 Pro's, as the package says) and installed on that device over USB, with
+  a meter of the room they take.
 
 ## Technical notes
 
@@ -64,10 +65,15 @@ It is a rewrite and enhancement of the Java program [Axs7Sds](https://github.com
   puts both banks into it as they are (the firmware's checksums made again) and saves it, INSTALL ON FM-1 puts them in
   and installs it on the FM-1 over Web MIDI, as fm1-base's installer page does (`src/app/sm87install.ts`): the running
   firmware checks the package and starts its update loader, which writes it, and an FM-1 found waiting in update mode
-  has that install finished. Only the firmware's part of the flash is written. OPEN IN EMULATOR puts them in as SAVE
-  PACKAGE does and plays that package in SM-87's browser emulator, to try it before installing (`src/sm87/sm87emu.js`,
-  SM-87's): its samples are kept where the emulator looks for them, an emulator running starts again with them, else
-  it opens in a tab of its own and plays them as it is switched on. It needs the emulator on the same origin, as on
+  has that install finished. Only the firmware's part of the flash is written. A package is for one device, as its
+  identity says (`FM-1_…`, `SMK-37 Pro_…`; `sm87Device`): the BANK view names it, the meter has its room (the SMK-37
+  Pro's is about 40 KB more), the button is INSTALL ON SMK-37 PRO for the SMK-37 Pro's, and another device is refused,
+  running or waiting in update mode (as fm1-base's `tools/fm1_install.py` does; its installer page's `fm1ota.js`
+  checks the running one only). OPEN IN EMULATOR puts them in as SAVE PACKAGE does and plays that package in SM-87's
+  browser emulator, to try it before installing (`src/sm87/sm87emu.js`, SM-87's): its samples are kept where the
+  emulator looks for them, an emulator running starts again with them, else it opens in a tab of its own and plays
+  them as it is switched on (an SMK-37 Pro's package's too: the emulator is the FM-1's, and its samples and kit play
+  there on the FM-1's panel). It needs the emulator on the same origin, as on
   rogerkl.github.io (`/sm-87/emu/`); `npm run dev` and `npm run preview` proxy that path to SM-87's emulator build
   served on port 8087 (`python3 -m http.server -d app/build/emu 8087` in SM-87), or to `SM87_EMU`. TAKE ITS SAMPLES
   brings what a package holds back into the two banks (`sm87Taken`): its samples as a disk brings them, its kit's

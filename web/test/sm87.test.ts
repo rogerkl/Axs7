@@ -12,7 +12,7 @@ import { plainRecipe } from '../src/model/recipe';
 import { samplerImage } from '../src/model/s700';
 import {
   SM87_DRUMS, SM87_ROOM_TODAY, drumFine, drumName, drumTune, isDrum, newSm87Banks, samplerPoints, sm87Bank,
-  sm87Contents, sm87Size, sm87Taken,
+  sm87Contents, sm87Device, sm87Size, sm87Taken,
 } from '../src/model/sm87';
 import { Store } from '../src/model/store';
 import type { Keygroup, Sample } from '../src/model/types';
@@ -41,6 +41,11 @@ describe('SM-87', () => {
           .toBe(readFileSync(theirs, 'utf8'));
       }
     }
+  });
+
+  test('the device a package is for, from its identity', () => {
+    expect(['FM-1_8700', 'SMK-37 Pro_8700', 'SMK-37 Elite_8700', 'FM-1_87000107', ''].map(sm87Device))
+      .toEqual(['FM-1', 'SMK-37 Pro', 'SMK-37 Elite', 'FM-1', 'FM-1']);
   });
 
   test('its banks: DRUMS with the HR-16\'s drums as P1-P16, SAMPLES', () => {

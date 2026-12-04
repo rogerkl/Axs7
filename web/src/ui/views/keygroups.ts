@@ -35,7 +35,7 @@ export function programView(app: App): View {
     + `drum's LEVEL (until set, the sample's LEVEL in OUT) and the sample's VEL>LEVEL, panned with PAN. It is tuned `
     + `as ${noteName(SM87_TUNE_KEY)} plays it here: ROOT and SEMI (PITCH FIXED: SEMI only) in semitones, FINE in `
     + 'sixteenths of a semitone (6.25 cents a step). A drum '
-    + 'has one keygroup. SAVE PACKAGE or INSTALL ON FM-1 (BANK view) put them into SM-87; OPEN IN EMULATOR tries '
+    + 'has one keygroup. SAVE PACKAGE or INSTALL (BANK view) put them into SM-87; OPEN IN EMULATOR tries '
     + 'them.');
   let headCells: ParamCell[] = [];
   /** the tuning SM-87 gives each drum's keygroup, shown in its row */

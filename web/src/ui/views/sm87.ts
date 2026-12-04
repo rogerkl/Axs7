@@ -1,9 +1,10 @@
 // SM-87 in the BANK view: its two banks made (DRUMS, its programs the HR-16's drums, and SAMPLES), its firmware
-// package opened, and the banks built into it (model/sm87.ts): saved as a new package, installed on the FM-1 over
-// Web MIDI (app/sm87install.ts), or played in SM-87's browser emulator on this site (sm87/sm87emu.js).
+// package opened (for an FM-1 or an SMK-37 Pro, as its identity says), and the banks built into it (model/sm87.ts):
+// saved as a new package, installed on that device over Web MIDI (app/sm87install.ts), or played in SM-87's browser
+// emulator on this site (sm87/sm87emu.js).
 
 import type { App } from '../../app/app';
-import { SM87_DRUMS, SM87_ROOM_TODAY, sm87Bank, sm87Size } from '../../model/sm87';
+import { SM87_DRUMS, SM87_ROOM_TODAY, sm87Bank, sm87Device, sm87Size } from '../../model/sm87';
 import type { Bank } from '../../model/types';
 import { h, pickFiles } from '../dom';
 import { emuWatch } from '../../sm87/sm87emu.js';
@@ -33,7 +34,8 @@ export function sm87Meter(app: App): { el: HTMLElement; dispose(): void } {
     bar.setAttribute('aria-valuemax', String(room));
     bar.setAttribute('aria-valuenow', String(size.total));
     text.classList.toggle('warn', over);
-    text.textContent = `SM-87 MEMORY: ${kb(size.total)} OF ${fw ? '' : 'ABOUT '}${kb(room)}, `
+    text.textContent = `SM-87 MEMORY${fw ? ` (${sm87Device(fw.pkg.identity).toUpperCase()})` : ''}: `
+      + `${kb(size.total)} OF ${fw ? '' : 'ABOUT '}${kb(room)}, `
       + (over ? `${kb(size.total - room)} TOO MUCH` : `${kb(room - size.total)} FREE`);
     parts.textContent = `SAMPLES ${kb(size.samples)} · DRUMS ${kb(size.drums)}`
       + (fw ? '' : ' · OPEN FIRMWARE (BANK) for its exact room');
@@ -91,12 +93,15 @@ export function sm87Section(app: App): { el: HTMLElement; dispose(): void } {
     const has = heldError ? `samples that don't check (${heldError})` : !c ? 'no samples and no drum kit'
       : `${many(c.samples.length, 'sample')} and ${c.kit ? `a kit of ${many(c.kit.sounds.length, 'sound')}`
         : 'no drum kit'} (${kb(c.size)}), replaced by the banks'`;
-    return `${fw.name}: ${pkg.identity}, ${kb(pkg.room)} for samples and a kit. It holds ${has}.`;
+    return `${fw.name}: ${pkg.identity}, for the ${sm87Device(pkg.identity)}, ${kb(pkg.room)} for samples and a kit. `
+      + `It holds ${has}.`;
   }
 
   function render(): void {
     const installing = actions.sm87Install?.running ?? false;
     const held = !!actions.sm87Firmware?.held;
+    /** the device the package opened is for */
+    const device = actions.sm87Firmware ? sm87Device(actions.sm87Firmware.pkg.identity) : null;
     const drums = sm87Bank(store.banks, 'drums');
     const samples = sm87Bank(store.banks, 'samples');
     const go = (bank: Bank) => h('button', { class: 'soft', title: `Select ${bank.name}`,
@@ -125,8 +130,9 @@ export function sm87Section(app: App): { el: HTMLElement; dispose(): void } {
         title: 'Both banks into the firmware opened, played in SM-87\'s emulator on this site (in a tab of its own)',
         onClick: () => actions.openSm87Emulator(emu) }, 'OPEN IN EMULATOR'),
       h('button', { class: 'soft', disabled: !actions.sm87Firmware || !(drums || samples) || installing,
-        title: 'Both banks into the firmware opened, installed on the FM-1 connected by USB',
-        onClick: () => actions.installSm87() }, 'INSTALL ON FM-1'),
+        title: 'Both banks into the firmware opened, installed on the '
+          + `${device ?? 'device it is for (FM-1, SMK-37 Pro)'} connected by USB`,
+        onClick: () => actions.installSm87() }, device ? `INSTALL ON ${device.toUpperCase()}` : 'INSTALL'),
       h('span', { class: 'info' }, holds()));
     built.textContent = actions.sm87Built ?? '';
     const inst = actions.sm87Install;
@@ -146,20 +152,24 @@ export function sm87Section(app: App): { el: HTMLElement; dispose(): void } {
   return {
     el: h('div', { class: 'sm87' },
       h('h3', { class: 'section-title' }, 'SM-87'),
-      h('p', { class: 'info' }, 'SM-87 is a firmware for the M-VAVE FM-1: an MMT-8 style sequencer, an S700/X7000 '
-        + 'style sampler and an HR-16 style drum machine. It takes samples built into its firmware package. INIT SM-87 '
+      h('p', { class: 'info' }, 'SM-87 is a firmware for the M-VAVE FM-1 and SMK-37 Pro: an MMT-8 style sequencer, '
+        + 'an S700/X7000 style sampler and an HR-16 style drum machine. It takes samples built into its firmware '
+        + 'package, a package for each device (the SMK-37 Pro\'s has about 40 KB more room for them). INIT SM-87 '
         + 'BANKS makes two banks for them. SAMPLES is a bank as any: its samples go in SM-87\'s slots with their '
-        + 'programs. DRUMS has the HR-16\'s 16 drums as P1-P16: each plays its first keygroup\'s sample, once, start '
-        + 'to end, and they make its drum kit: its firmware has none of its own, so with no drum in DRUMS the package '
-        + 'has none and SM-87 plays no drums (a release\'s package brings the HR-16\'s own kit). In DRUMS, PROGRAM '
-        + 'edits them as drums: one keygroup each, tuned in semitones and FINE, with a level and a pan. OPEN FIRMWARE '
-        + 'takes the package, a release\'s or your own build\'s; TAKE ITS SAMPLES brings what it holds into DRUMS and '
-        + 'SAMPLES (a release\'s HR-16 kit too), to put them into a new release. SAVE PACKAGE puts both banks into it '
-        + 'as they are and saves a new package (to install with fm1-base\'s installer); OPEN IN EMULATOR plays that '
-        + 'package in SM-87\'s emulator in a tab of its own (one running starts again with it), to try before '
-        + 'installing; INSTALL ON FM-1 puts them in and installs it on the FM-1 connected by USB, as that installer '
-        + 'does. The FM-1 keeps its sequences, settings and the samples sent to its pool. The built-in samples are in '
-        + 'that package only: put them into a new release\'s again.'),
+        + 'programs. DRUMS has the HR-16\'s 16 drums as P1-P16: each plays its first keygroup\'s sample, once, '
+        + 'start to end, and they make its drum kit: its firmware has none of its own, so with no drum in DRUMS the '
+        + 'package has none and SM-87 plays no drums (a release\'s package brings the HR-16\'s own kit). In DRUMS, '
+        + 'PROGRAM edits them as drums: one keygroup each, tuned in semitones and FINE, with a level and a pan. '
+        + 'OPEN FIRMWARE takes the package, a release\'s or your own build\'s; TAKE ITS SAMPLES brings what it '
+        + 'holds into DRUMS and SAMPLES (a release\'s HR-16 kit too), to put them into a new release. The package '
+        + 'says which device it is for (its identity: FM-1_… or SMK-37 Pro_…), and the meter then has that '
+        + 'device\'s room. SAVE PACKAGE puts both banks into it as they are and saves a new package (to install '
+        + 'with fm1-base\'s installer); OPEN IN EMULATOR plays that package in SM-87\'s emulator in a tab of its '
+        + 'own (one running starts again with it), to try before installing (the emulator is the FM-1\'s: an SMK-37 '
+        + 'Pro\'s samples and kit play there on the FM-1\'s panel); INSTALL ON FM-1 (ON SMK-37 PRO, as the package '
+        + 'is for) puts them in and installs it on that device connected by USB, as that installer does: another '
+        + 'device is refused. It keeps its sequences, settings and the samples sent to its pool. The built-in '
+        + 'samples are in that package only: put them into a new release\'s again.'),
       banksRow, meter.el, firmwareRow, installRow, built),
     dispose: () => {
       off.forEach((f) => f());
